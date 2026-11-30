@@ -114,3 +114,14 @@
 .proto .page[data-p="faq"] > .ph {
   background: var(--bg);
 }
+
+/* Four homepage service panels: keep the expanded text readable on tablets. */
+@media (min-width: 768px) and (max-width: 991px) {
+  .home-preview #service .l-service__item { flex-basis: 112px; padding-inline: 26px; }
+  .home-preview #service .l-service__item--active { flex-basis: 0; }
+  .home-preview #service .l-service__content { padding-inline: 32px; }
+  .home-preview #service .l-service__content-top { gap: 16px; flex-wrap: wrap; }
+  .home-preview #service .l-service__title { flex-shrink: 0; max-width: 100%; }
+  .home-preview #service .l-service__vertical-title { left: 26px; }
+  .home-preview #service .l-service__desc { width: 100%; }
+}

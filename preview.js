@@ -6,14 +6,46 @@
   const wrapper = one('.swiper-wrapper');
   const slides = all('[data-swiper-slide-index]').sort((a,b) => +a.dataset.swiperSlideIndex - +b.dataset.swiperSlideIndex);
   slides.forEach(slide => wrapper.append(slide));
+  slides.forEach((slide,i) => {
+    const link = slide.querySelector('.l-banner__slide-link');
+    if (link) link.setAttribute('aria-label', copy[i][0]);
+  });
   let active = 0;
+  let preparedSlide = -1;
+  function prepareSlideImages() {
+    slides.forEach((slide,i) => slide.querySelectorAll('img').forEach(img => {
+      img.fetchPriority = i === active ? 'high' : 'low';
+      if (i === active) img.loading = 'eager';
+    }));
+    if (preparedSlide === active) return;
+    preparedSlide = active;
+    const index = active;
+    const image = slides[index].querySelector('img');
+    const preloadNeighbors = () => {
+      if (active !== index) return;
+      [(index + 1) % slides.length, (index + slides.length - 1) % slides.length].forEach(i => {
+        slides[i].querySelectorAll('img').forEach(img => { img.loading = 'eager'; });
+      });
+    };
+    // Let the visible photo finish first, then prepare the adjacent photos.
+    if (image?.complete && image.naturalWidth) preloadNeighbors();
+    else image?.addEventListener('load', preloadNeighbors, {once:true});
+  }
   function render() {
+    const focused = document.activeElement;
+    const focusedSlide = slides.find(slide => slide.contains(focused));
+    prepareSlideImages();
     const width = one('.banner-swiper').clientWidth;
     const gap = innerWidth < 768 ? 20 : 40;
     slides.forEach((slide,i) => {
       slide.style.width = width + 'px';
       slide.style.marginRight = gap + 'px';
-      slide.classList.toggle('swiper-slide-active',i===active);
+      const selected = i === active;
+      // Offscreen photos must not expose invisible links to the keyboard.
+      slide.inert = !selected;
+      slide.setAttribute('aria-hidden', String(!selected));
+      slide.querySelectorAll('.l-banner__slide-link').forEach(link => { link.tabIndex = selected ? 0 : -1; });
+      slide.classList.toggle('swiper-slide-active',selected);
       slide.classList.toggle('swiper-slide-next',i===(active+1)%slides.length);
       slide.classList.toggle('swiper-slide-prev',i===(active+slides.length-1)%slides.length);
     });
@@ -25,6 +57,11 @@
     one('.l-banner__desc').classList.remove('is-leaving','is-entering');
     one('.l-banner__title').textContent=copy[active][0];
     one('.l-banner__desc').innerHTML=copy[active][1];
+    // Moving slides in the DOM can clear focus, including during a resize.
+    if (focusedSlide) {
+      const target = focusedSlide === slides[active] ? focused : slides[active].querySelector('.l-banner__slide-link');
+      target?.focus({preventScroll:true});
+    }
   }
   one('.banner-prev').addEventListener('click',()=>{active=(active+slides.length-1)%slides.length;render()});
   one('.banner-next').addEventListener('click',()=>{active=(active+1)%slides.length;render()});
@@ -41,12 +78,6 @@
   const navLinks = new Map(all('footer a[href]').map(a=>[a.textContent.trim(),a.href]));
   all('header a:not([href]),.mobile-menu a:not([href])').forEach(a=>{
     if(navLinks.has(a.textContent.trim())) a.href=navLinks.get(a.textContent.trim());
-  });
-  const menuButton=one('header button');
-  if(menuButton) menuButton.addEventListener('click',()=>{
-    const open=one('.mobile-menu').classList.toggle('active');
-    menuButton.classList.toggle('active',open);
-    menuButton.setAttribute('aria-expanded',String(open));
   });
   // Connected inquiry forms are handled by contact-form.js.
   all('form:not([data-contact-form])').forEach(form=>form.addEventListener('submit',event=>event.preventDefault()));

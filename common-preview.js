@@ -1,14 +1,70 @@
 // Shared page interactions. Connected inquiry forms use contact-form.js.
 (() => {
   const all = s => [...document.querySelectorAll(s)];
-  if (!document.querySelector('.banner-swiper')) {
-    const menu = document.querySelector('.mobile-menu');
-    const button = document.querySelector('header button');
-    button?.addEventListener('click', () => {
-      const open = menu.classList.toggle('active');
-      button.classList.toggle('active', open);
-      button.setAttribute('aria-expanded', String(open));
+  const menu = document.querySelector('.mobile-menu');
+  const menuButton = document.querySelector('header .hamburger');
+  if (menu && menuButton) {
+    const desktop = window.matchMedia('(min-width: 992px)');
+    let menuOpen = false;
+    let lastNavigationFocus = null;
+    const isNavigationTarget = el => el === menuButton || menu.contains(el) || !!el.closest('header .l-nav');
+    // A breakpoint can hide a focused link before the media-query event runs.
+    document.addEventListener('focusin', event => {
+      lastNavigationFocus = isNavigationTarget(event.target) ? event.target : null;
     });
+    document.addEventListener('pointerdown', event => {
+      if (!isNavigationTarget(event.target)) lastNavigationFocus = null;
+    });
+    if (!menu.id) menu.id = 'mobile-navigation';
+    menuButton.setAttribute('aria-controls', menu.id);
+    menu.setAttribute('role', 'navigation');
+    menu.setAttribute('aria-label', menuButton.getAttribute('aria-label') || '選單');
+    const menuLinks = () => [...menu.querySelectorAll('a[href],button,input,select,textarea,[tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+    function setMenuOpen(open, returnFocus = null) {
+      menuOpen = open && !desktop.matches;
+      // Move focus out before hiding the menu from assistive technology.
+      if (!menuOpen && returnFocus) returnFocus.focus({preventScroll:true});
+      menu.inert = !menuOpen;
+      menu.setAttribute('aria-hidden', String(!menuOpen));
+      menu.classList.toggle('active', menuOpen);
+      menuButton.classList.toggle('active', menuOpen);
+      menuButton.setAttribute('aria-expanded', String(menuOpen));
+      if (menuOpen) (menuLinks()[0] || menuButton).focus({preventScroll:true});
+    }
+    menuButton.addEventListener('click', () => setMenuOpen(!menuOpen, menuButton));
+    menu.addEventListener('click', event => {
+      if (event.target.closest('a[href]')) setMenuOpen(false, menuButton);
+    });
+    document.addEventListener('keydown', event => {
+      if (!menuOpen || desktop.matches) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuOpen(false, menuButton);
+      } else if (event.key === 'Tab') {
+        const targets = [menuButton, ...menuLinks()];
+        const current = targets.indexOf(document.activeElement);
+        const next = current < 0 ? (event.shiftKey ? targets.length - 1 : 0)
+          : (current + (event.shiftKey ? -1 : 1) + targets.length) % targets.length;
+        event.preventDefault();
+        targets[next].focus({preventScroll:true});
+      }
+    });
+    desktop.addEventListener('change', () => {
+      const focused = document.activeElement === document.body && lastNavigationFocus
+        ? lastNavigationFocus : document.activeElement;
+      let target = null;
+      if (desktop.matches && (focused === menuButton || menu.contains(focused))) {
+        target = all('header .l-nav a[href]').find(link => link.href === focused.href)
+          || document.querySelector('header .header-logo');
+      } else if (!desktop.matches && focused.closest('header .l-nav')) {
+        target = menuButton;
+      }
+      setMenuOpen(false, target);
+    });
+    setMenuOpen(false);
+  }
+  if (!document.querySelector('.banner-swiper')) {
     all('.footer-top-btn').forEach(b => b.addEventListener('click', () => window.scrollTo({top:0,behavior:'smooth'})));
   }
   const observer = new IntersectionObserver(entries => entries.forEach(e => {
