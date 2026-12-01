@@ -53,7 +53,7 @@
         return;
       }
       if (location.protocol !== 'https:' || location.hostname !== publicHost) {
-        show('本機預覽不會寄送資料；請從已發布的久康網站送出諮詢。');
+        show('本機預覽不會寄送資料；線上表單尚待啟用，請先撥 04-2335-0395、寄信或使用 LINE 聯絡。');
         return;
       }
 

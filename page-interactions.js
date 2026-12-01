@@ -65,7 +65,7 @@ if($('#stage')){
 if($('#cal')){
 
   var CAT={move:['動一動','#A9B26E'],craft:['手作園藝','#B8946A'],music:['音樂懷舊','#D9B84F'],mind:['認知促進','#8FA3B0'],food:['飲食點心','#D9A088'],health:['健康講座','#7FB097'],event:['節慶特別','#C97F6A']};
-  var CC={"am": "09:30–10:30", "closed": [], "extras": [{"cat": "event", "date": "2026-09-25", "desc": "DIY 柚子帽、品茶賞月，一起過節。", "name": "中秋團圓茶會", "slot": "pm"}, {"cat": "event", "date": "2026-10-16", "desc": "長輩才藝表演與家屬同樂。", "name": "重陽敬老活動", "slot": "pm"}, {"cat": "event", "date": "2026-12-22", "desc": "搓湯圓、煮甜湯，暖暖過冬至。", "name": "冬至搓湯圓", "slot": "pm"}, {"cat": "event", "date": "2027-02-04", "desc": "揮毫寫春聯，迎接新年。", "name": "新春迎福寫春聯", "slot": "pm"}], "pat": {"1": [["伸展暖身操", "move", "從頸肩到雙腳，跟著節奏慢慢動一動。"], ["園藝手作：盆栽照料", "craft", "澆水、修剪、換盆，照顧一盆屬於自己的綠意。"]], "2": [["律動健康操", "move", "配合輕快音樂，坐著也能做的全身律動。"], ["懷舊老歌會", "music", "唱起熟悉的老歌，聊聊那個年代的故事。"]], "3": [["認知促進遊戲", "mind", "記憶、辨識與配對，用遊戲活絡腦袋。"], ["手作點心時光", "food", "一起揉、捏、擺盤，完成後一起品嚐。"]], "4": [["肢體復能訓練", "move", "依長輩能力分組，維持肌力與平衡。"], ["音樂治療與擊樂", "music", "以節奏樂器與歌唱，帶動情緒與互動。"]], "5": [["桌遊與益智", "mind", "小組桌遊，練習專注、輪流與合作。"], ["生活分享與手作", "craft", "分享這週的小事，並完成一件小手作。"]]}, "pm": "14:00–15:30", "rules": [{"cat": "health", "desc": "血壓、用藥與日常保健小常識，歡迎家屬一起參加。", "name": "護理師健康講座", "nth": 1, "slot": "pm", "wd": 3}, {"cat": "event", "desc": "為當月壽星慶生，一起唱歌切蛋糕。", "name": "本月壽星慶生會", "nth": 3, "slot": "pm", "wd": 5}], "sample": true};
+  var CC={"am": "09:30–10:30", "closed": [], "extras": [{"cat": "event", "date": "2026-09-25", "desc": "DIY 柚子帽、品茶賞月，一起過節。", "name": "中秋團圓茶會", "slot": "pm"}, {"cat": "event", "date": "2026-10-16", "desc": "長輩才藝表演與家屬同樂。", "name": "重陽敬老活動", "slot": "pm"}, {"cat": "event", "date": "2026-12-22", "desc": "搓湯圓、煮甜湯，暖暖過冬至。", "name": "冬至搓湯圓", "slot": "pm"}, {"cat": "event", "date": "2027-02-04", "desc": "揮毫寫春聯，迎接新年。", "name": "新春迎福寫春聯", "slot": "pm"}], "pat": {"1": [["伸展暖身操", "move", "從頸肩到雙腳，跟著節奏慢慢動一動。"], ["園藝手作：盆栽照料", "craft", "澆水、修剪、換盆，照顧一盆屬於自己的綠意。"]], "2": [["律動健康操", "move", "配合輕快音樂，坐著也能做的全身律動。"], ["懷舊老歌會", "music", "唱起熟悉的老歌，聊聊那個年代的故事。"]], "3": [["認知促進遊戲", "mind", "記憶、辨識與配對，用遊戲活絡腦袋。"], ["手作點心時光", "food", "一起揉、捏、擺盤，完成後一起品嚐。"]], "4": [["肢體活動練習", "move", "依長輩能力示範簡單動作，練習伸展與肢體協調。"], ["音樂節奏互動", "music", "以節奏樂器與歌唱，帶動情緒與互動。"]], "5": [["桌遊與益智", "mind", "小組桌遊，練習專注、輪流與合作。"], ["生活分享與手作", "craft", "分享這週的小事，並完成一件小手作。"]]}, "pm": "14:00–15:30", "rules": [{"cat": "health", "desc": "分享日常保健與生活小知識，一起交流照顧經驗。", "name": "健康知識分享", "nth": 1, "slot": "pm", "wd": 3}, {"cat": "event", "desc": "為當月壽星慶生，一起唱歌切蛋糕。", "name": "本月壽星慶生會", "nth": 3, "slot": "pm", "wd": 5}], "sample": true};
   function ds(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
   function isClosed(d){return CC.closed.indexOf(ds(d))>-1}
   function sessions(d){
@@ -85,7 +85,11 @@ if($('#cal')){
     var a=s.t.split('–'), day=ds(d).replace(/-/g,''), f=function(x){return day+'T'+x.replace(':','')+'00'};
     return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent('久康日間照顧｜'+s.n)+'&dates='+f(a[0])+'/'+f(a[1])+'&details='+encodeURIComponent(s.d)+'&location='+encodeURIComponent('臺中市烏日區溪南路二段347巷51弄86號')+'&ctz=Asia/Taipei';
   }
+  function calendarAction(d,s){
+    return CC.sample?'<a aria-disabled="true">範例課程，實際安排請洽久康</a>':'<a href="'+gcal(d,s)+'" target="_blank" rel="noopener">加入 Google 日曆 ↗</a>';
+  }
   function drawCal(){
+    $('#cal').setAttribute('aria-label',CC.sample?'日間照顧範例課程行事曆':'日間照顧課程行事曆');
     var first=new Date(cy,cm,1), start=(first.getDay()+6)%7, days=new Date(cy,cm+1,0).getDate();
     $('#mlabel').textContent=cy+' 年 '+(cm+1)+' 月';
     var h=['一','二','三','四','五','六','日'].map(function(x){return '<div class="wd" role="columnheader">'+x+'</div>'}).join('');
@@ -93,7 +97,7 @@ if($('#cal')){
     for(var n=1;n<=days;n++){
       var d=new Date(cy,cm,n), s=ds(d), ss=sessions(d).filter(function(x){return filt==='all'||x.c===filt}), off=d.getDay()===0||d.getDay()===6||isClosed(d);
       var cls='day'+(off?' off':'')+(s===todayS?' today':'')+(s===sel?' sel':'');
-      h+='<button type="button" class="'+cls+'" data-d="'+s+'"'+(off?' disabled':'')+' role="gridcell" aria-label="'+(cm+1)+'月'+n+'日'+(off?' 休':'，'+ss.length+' 堂課')+'"><span class="n">'+n+'</span>'
+      h+='<button type="button" class="'+cls+'" data-d="'+s+'"'+(off?' disabled':'')+' role="gridcell" aria-label="'+(CC.sample?'範例：':'')+(cm+1)+'月'+n+'日'+(off?' 休':'，'+ss.length+' 堂課')+'"><span class="n">'+n+'</span>'
         +ss.map(function(x){return '<span class="ev" style="--cc:'+CAT[x.c][1]+'"><i></i><span>'+x.n+'</span></span>'}).join('')+'</button>';
     }
     var tail=(7-((start+days)%7))%7; for(i=0;i<tail;i++) h+='<div class="day out off" aria-hidden="true"></div>';
@@ -105,8 +109,8 @@ if($('#cal')){
     if(isClosed(d)) h+='<p class="none">這一天休館。</p>';
     else if(d.getDay()===0||d.getDay()===6) h+='<p class="none">週末休息，日間服務為週一至週五。</p>';
     else{
-      h+='<div class="ses">'+(ss.length?ss.map(function(x){return '<div class="s" style="--cc:'+CAT[x.c][1]+'"><span class="tm">'+x.t+'</span><h3><i></i>'+x.n+'</h3><p>'+x.d+'</p><a href="'+gcal(d,x)+'" target="_blank" rel="noopener">加入 Google 日曆 ↗</a></div>'}).join(''):'<p class="none">這一天沒有符合篩選的課程。</p>')+'</div>';
-      h+='<p class="base">每日皆有：晨間相聚、午餐與午休。實際時程依長輩狀況調整。</p>';
+      h+='<div class="ses">'+(ss.length?ss.map(function(x){return '<div class="s" style="--cc:'+CAT[x.c][1]+'"><span class="tm">'+x.t+'</span><h3><i></i>'+x.n+'</h3><p>'+x.d+'</p>'+calendarAction(d,x)+'</div>'}).join(''):'<p class="none">這一天沒有符合篩選的課程。</p>')+'</div>';
+      h+='<p class="base">'+(CC.sample?'範例日常安排：晨間相聚、午餐與午休。實際時程請洽久康。':'每日皆有：晨間相聚、午餐與午休。實際時程依長輩狀況調整。')+'</p>';
     }
     $('#dayp').innerHTML=h;
   }
