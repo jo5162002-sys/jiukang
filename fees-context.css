@@ -67,3 +67,21 @@
 .pricing-page .calculator-body .fee-unit-help summary:focus-visible { outline: 3px solid var(--color-primary-light); outline-offset: 3px; }
 .pricing-page .calculator-body .fee-unit-help dt { margin-top: 10px; font-weight: 600; }
 .pricing-page .calculator-body .fee-unit-help dd { margin: 0; }
+
+/* Optional transition fields share the calculator's input styles. */
+.pricing-page .calculator-body .fee-transition { margin: 0 0 14px; min-width: 0; }
+.pricing-page .calculator-body .fee-transition select,
+.pricing-page .calculator-body .fee-transition input[type="date"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-primary-light);
+  border-radius: 8px;
+  background: var(--color-white);
+  color: var(--color-primary);
+  font-size: 1rem;
+}
+.pricing-page .calculator-body .fee-transition > label { display: block; margin: 8px 0 6px; }
+.pricing-page .calculator-body [data-respite-transport]:not([hidden]) + [data-respite-bath] { margin-top: 14px; }

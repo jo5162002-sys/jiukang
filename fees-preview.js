@@ -7,7 +7,11 @@
   const kindButtons = [...root.querySelectorAll('[data-service-kind]')];
   const dayTemplate = root.querySelector('[data-fee-settings]').cloneNode(true);
   const summary = root.querySelector('[data-fee-summary]');
-  const initialState = () => ({idn:'general',lv:'2',tm:'full',days:0,q:{},foreignCaregiver:false,careAvailable:'',respiteAvailable:'',separateRespiteExtras:false,overnightUsed:0});
+  const initialState = () => ({
+    idn:'general',lv:'2',tm:'full',days:0,q:{},foreignCaregiver:false,
+    foreignTransitionKind:'',foreignTransitionDate:'',foreignTransitionUsed:'',transitionHomeConfirmed:false,
+    careAvailable:'',respiteAvailable:'',separateRespiteExtras:false,separateRespiteTransportDates:false,overnightUsed:0
+  });
   let state = initialState();
   let kind = 'day';
   const labels = {day:'日間照顧',home:'居家照顧',other:'其他服務'};
@@ -31,14 +35,33 @@
   const respiteInput = root.querySelector('#fee-respite-available');
   const contextNote = root.querySelector('#fee-context-note');
   const contextStatus = root.querySelector('#fee-context-status');
+  const contextDetails = root.querySelector('.fee-context');
+  const transitionDetails = root.querySelector('.fee-transition');
+  const transitionKind = root.querySelector('#fee-transition-kind');
+  const transitionFields = root.querySelector('#fee-transition-fields');
+  const transitionDate = root.querySelector('#fee-transition-date');
+  const transitionUsed = root.querySelector('#fee-transition-used');
+  const transitionHome = root.querySelector('#fee-transition-home');
+  const transitionResult = root.querySelector('#fee-transition-result');
   const contextIndicator = root.querySelector('[data-fee-context-indicator]');
   const homeNotice = root.querySelector('#fee-home-notice');
   const clearHome = root.querySelector('[data-clear-home]');
   const overlap = document.createElement('div');
   overlap.className = 'fee-confirmation';
   overlap.hidden = true;
-  overlap.innerHTML = '<p id="fee-separate-help">日間及夜間喘息已含交通接送及協助沐浴。同次服務請勿再選社區沐浴或交通；若是其他日期或另一次服務，請確認後繼續試算。</p><label class="fee-check"><input id="fee-separate-services" type="checkbox" aria-describedby="fee-separate-help"><span>我確認所選社區沐浴／交通為非喘息同次的服務。</span></label>';
-  const overlapInput = overlap.querySelector('input');
+  overlap.innerHTML = `
+    <div data-respite-transport>
+      <p id="fee-transport-help">同一機構為同一個案在同一天提供喘息和接送時，BD03 不予核給。請扣除與喘息同日的接送趟次。</p>
+      <label class="fee-check"><input id="fee-separate-transport-dates" type="checkbox" aria-describedby="fee-transport-help"><span>我確認所選 BD03 接送與喘息安排在不同日期。</span></label>
+    </div>
+    <div data-respite-bath>
+      <p id="fee-separate-help">喘息服務已含協助沐浴。若另有經核定的獨立沐浴服務，可併入試算。</p>
+      <label class="fee-check"><input id="fee-separate-services" type="checkbox" aria-describedby="fee-separate-help"><span>我確認所選社區沐浴並非喘息同次的服務。</span></label>
+    </div>`;
+  const overlapInput = overlap.querySelector('#fee-separate-services');
+  const transportInput = overlap.querySelector('#fee-separate-transport-dates');
+  const bathConfirmation = overlap.querySelector('[data-respite-bath]');
+  const transportConfirmation = overlap.querySelector('[data-respite-transport]');
   const allowanceView = document.createElement('div');
   allowanceView.className = 'fee-allowances';
   allowanceView.setAttribute('data-fee-allowances','');
@@ -54,7 +77,28 @@
   empty.parentElement.append(allowanceDetails);
 
   function settings(){return root.querySelector('[data-fee-settings]');}
+  function renderTransition(transition) {
+    transitionKind.value = state.foreignTransitionKind;
+    transitionFields.hidden = !transition;
+    transitionDate.value = state.foreignTransitionDate;
+    transitionUsed.value = Number.isNaN(state.foreignTransitionUsed) ? '' : state.foreignTransitionUsed;
+    transitionHome.checked = state.transitionHomeConfirmed;
+    transitionHome.disabled = !transition?.valid || transition.nonEmployedDays === 0;
+    transitionDate.setAttribute('aria-invalid',String(Boolean(transition && !state.foreignTransitionDate)));
+    transitionUsed.setAttribute('aria-invalid',String(Boolean(transition && state.foreignTransitionDate && !transition.valid)));
+    let resultText = '';
+    if (transition && !transition.valid) {
+      resultText = '請填異動生效日，異動前已扣額度須為 0 或以上的整數。';
+    } else if (transition) {
+      resultText = `未聘期間 ${transition.nonEmployedDays} 日、聘僱期間 ${transition.employedDays} 日。當月額度估算 $${fmt(transition.total)}，扣除異動前已用額度後可用 $${fmt(transition.available)}。`;
+      if (state.careAvailable !== '') resultText += '總表採用您填寫的核定餘額。';
+    }
+    if (transitionResult.textContent !== resultText) transitionResult.textContent = resultText;
+  }
+
   function render() {
+    const limits = window.JiukangFees.getLimits(config,state);
+    const {transition} = limits;
     identityButtons.forEach(b => {
       const active = b.dataset.identity === state.idn;
       b.className = active ? activeIdentity : inactiveIdentity;
@@ -66,28 +110,34 @@
       const active = b.dataset.serviceKind === kind;
       b.className=active?activeKind:inactiveKind;
       b.setAttribute('aria-pressed',String(active));
-      b.disabled=state.foreignCaregiver && b.dataset.serviceKind==='home';
+      b.disabled=!limits.homeAllowed && b.dataset.serviceKind==='home';
     });
-    const limits=window.JiukangFees.getLimits(config,state);
+    renderTransition(transition);
     employmentInputs.forEach(input=>{
-      input.checked=(input.value==='yes')===state.foreignCaregiver;
+      input.checked=!transition && (input.value==='yes')===state.foreignCaregiver;
       input.closest('label').classList.toggle('is-selected',input.checked);
     });
-    employmentStatus.hidden=!state.foreignCaregiver;
-    homeDescription.textContent=state.foreignCaregiver?'此聘僱情況不適用補助試算':defaultHomeDescription;
+    employmentStatus.hidden=!transition && !state.foreignCaregiver;
+    employmentStatus.textContent=transition?'已選外籍看護轉換當月，請依核定的服務期間試算。':'已依聘僱情況調整試算。';
+    const unavailableHome=transition?'須確認居家服務的核定期間':'此聘僱情況不適用補助試算';
+    homeDescription.textContent=limits.homeAllowed?defaultHomeDescription:unavailableHome;
     careInput.value=state.careAvailable;
     respiteInput.value=state.respiteAvailable;
-    careInput.placeholder=`預設 ${fmt(limits.careDefault)}`;
+    careInput.placeholder=limits.careDefault===null?'請先完成異動資料':`預設 ${fmt(limits.careDefault)}`;
     respiteInput.placeholder=`預設 ${fmt(limits.respiteDefault)}`;
-    careInput.setAttribute('aria-invalid',String(limits.limit===null));
-    respiteInput.setAttribute('aria-invalid',String(limits.rlimit===null));
-    contextNote.textContent=`${state.foreignCaregiver?'已聘僱外籍看護或幫傭，照顧預設額度為30%。':'未聘僱外籍看護或幫傭。'}照顧${state.careAvailable===''?'預設本月額度尚未使用、無保留額度':'依已填核定餘額'}；喘息${state.respiteAvailable===''?'預設本年額度尚未使用':'依已填年度餘額'}。`;
-    const adjusted=state.careAvailable!=='' || state.respiteAvailable!=='' || Number(state.overnightUsed)!==0;
-    contextIndicator.hidden=!adjusted;
-    root.querySelector('#fee-default-limits').textContent=`第 ${state.lv} 級預設：照顧及專業服務 $${fmt(limits.careDefault)}／月；喘息 $${fmt(limits.respiteDefault)}／年。`;
+    respiteInput.max=limits.respiteDefault;
+    careInput.setAttribute('aria-invalid',String(limits.limit===null && (!transition || transition.valid)));
+    respiteInput.setAttribute('aria-invalid',String(limits.rlimit===null || limits.invalidRespiteLimit));
+    const employmentNote=transition?'依外看轉換當月計算照顧額度。':state.foreignCaregiver?'已聘僱外籍看護或幫傭，照顧預設額度為 30%。':'未聘僱外籍看護或幫傭。';
+    const careNote=state.careAvailable!==''?'照顧依已填核定餘額。':transition?'預設扣除異動前已用額度。':'照顧預設本月額度尚未使用，且無保留額度。';
+    const respiteNote=state.respiteAvailable===''?'喘息預設本年度額度尚未使用。':'喘息依已填年度餘額。';
+    contextNote.textContent=employmentNote+careNote+respiteNote;
+    contextIndicator.hidden=!transition && state.careAvailable==='' && state.respiteAvailable==='' && Number(state.overnightUsed)===0;
+    const defaultCare=limits.careDefault===null?'照顧及專業服務待填':`照顧及專業服務 $${fmt(limits.careDefault)}${transition?'（轉換當月可用估算）':'／月'}`;
+    root.querySelector('#fee-default-limits').textContent=`第 ${state.lv} 級預設 ${defaultCare}。喘息 $${fmt(limits.respiteDefault)}／年。`;
     const hasHome=config.serviceItems.some(item=>(state.q[item.code]||0)>0);
-    homeNotice.hidden=!state.foreignCaregiver || !hasHome;
-    clearHome.hidden=!state.foreignCaregiver || !hasHome;
+    homeNotice.hidden=limits.homeAllowed || !hasHome;
+    clearHome.hidden=homeNotice.hidden;
     const panel=settings();
     const nights=window.JiukangFees.getOvernightLimit(config,state);
     const usedNightsInput=root.querySelector('#fee-overnight-used');
@@ -100,15 +150,16 @@
     }
     panel.querySelector('select').value=state.lv;
     panel.querySelectorAll('select option').forEach(option=>{
-      const amount=Math.floor(config.monthlyLimits[option.value]*(state.foreignCaregiver?0.3:1));
-      option.textContent=`第 ${option.value} 級（照顧月額度 $${fmt(amount)}${state.foreignCaregiver?'／30%':''}）`;
+      const fullMonthForeign=state.foreignCaregiver && !transition;
+      const amount=Math.floor(config.monthlyLimits[option.value]*(fullMonthForeign?0.3:1));
+      option.textContent=`第 ${option.value} 級（${transition?'標準月額度':'照顧月額度'} $${fmt(amount)}${fullMonthForeign?'／30%':''}）`;
     });
     panel.querySelectorAll('[data-fee-code]').forEach(row => {
       const count=state.q[row.dataset.feeCode]||0;
       row.querySelector('[data-quantity]').textContent=count;
       row.querySelector('[data-quantity-change="-1"]').disabled=count===0;
       const maximum=row.dataset.feeCode==='GA06'?nights.remaining:9999;
-      row.querySelector('[data-quantity-change="1"]').disabled=count>=maximum || (state.foreignCaregiver && kind==='home');
+      row.querySelector('[data-quantity-change="1"]').disabled=count>=maximum || (!limits.homeAllowed && kind==='home');
       row.classList.toggle('border-accent',count>0);
       row.classList.toggle('bg-accent-pale',count>0);
       row.classList.toggle('border-gray-100',count===0);
@@ -138,21 +189,30 @@
     if(result.valid && result.excess+result.rExcess>0) {
       const warning=document.createElement('strong');
       warning.className='fee-excess-warning';
-      warning.textContent=`超過給付額度部分：$${fmt(result.excess+result.rExcess)}，已計入自付額。`;
+      warning.textContent=`超額差額估算 $${fmt(result.excess+result.rExcess)}，已計入預估自付額。實際超額收費依主管機關核定的項目及金額。`;
       empty.append(document.createTextNode('\n'),warning);
     }
     overlap.hidden=!result.hasRespiteExtras;
+    bathConfirmation.hidden=!result.hasRespiteBath;
+    transportConfirmation.hidden=!result.hasRespiteTransport;
     overlapInput.checked=state.separateRespiteExtras;
+    transportInput.checked=state.separateRespiteTransportDates;
     const messages={
-      'foreign-home':'此聘僱情況不適用已選的居家補助試算。請確認聘僱情況或取消居家項目；例外核定或自費服務請另洽久康。',
-      'respite-extras':'請先確認沐浴／交通並非喘息同次服務，或移除重複項目，再查看金額。',
-      'invalid-allowance':'可用額度請填入0或以上的整數；留空則使用預設額度。',
-      'invalid-overnight-used':'本月已住宿日數請填0至15的整數，再查看金額。',
-      'overnight-limit':'已住宿與本次預計住宿合計不得超過每月15日；請減少夜間住宿次數後再試算。'
+      'foreign-home':transition
+        ? '本次居家服務須全數安排在未聘期間且經照管中心核定。請確認期間，或取消不適用的項目。'
+        : '整月聘僱的情況不適用已選的居家補助試算。經核定的照顧空窗可另依異動日期試算。',
+      'foreign-transition':'請先完成外籍看護異動日期及異動前已扣額度。',
+      'respite-extras':'請確認社區沐浴屬獨立服務，或移除該項目。',
+      'respite-transport-date':'請確認 BD03 接送與喘息在不同日期，或移除重複的接送趟次。確認前暫不顯示補助金額。',
+      'invalid-allowance':'可用額度請填入 0 或以上的整數，留空則使用預設額度。',
+      'respite-allowance-limit':`第 ${state.lv} 級喘息年度餘額上限為 $${fmt(limits.respiteDefault)}。請填寫本年度實際核定餘額。`,
+      'shared-excess-pending':'共用服務超額算法待確認。家務協助（共用）或代購（共用）遇到額度不足時，暫不顯示自付及補助合計，請依核定照顧計畫與收費確認。',
+      'invalid-overnight-used':'本月已住宿日數請填 0 至 15 的整數，再查看金額。',
+      'overnight-limit':'已住宿與本次預計住宿合計不得超過每月 15 日，請減少夜間住宿次數後再試算。'
     };
     status.textContent=result.issues.map(issue=>messages[issue]).join(' ');
     status.hidden=result.valid;
-    if(result.issues.some(issue=>['foreign-home','invalid-allowance','invalid-overnight-used','overnight-limit'].includes(issue))) {
+    if(result.issues.some(issue=>['foreign-home','foreign-transition','invalid-allowance','respite-allowance-limit','invalid-overnight-used','overnight-limit'].includes(issue))) {
       const adjust=document.createElement('button');
       adjust.type='button';adjust.dataset.openFeeContext='';adjust.textContent='調整試算條件';
       status.append(document.createTextNode(' '),adjust);
@@ -164,7 +224,7 @@
       rows.forEach(([label,used,available,excess])=>{
         const line=document.createElement('p');
         line.textContent=`${label}：本次選取 $${fmt(used)} ／ 可用 $${fmt(available)}`;
-        if(excess>0){const warning=document.createElement('strong');warning.className='fee-excess-warning';warning.textContent=`；超額 $${fmt(excess)}（已計入自付）`;line.append(warning);}
+        if(excess>0){const warning=document.createElement('strong');warning.className='fee-excess-warning';warning.textContent=`，超額估算 $${fmt(excess)}`;line.append(warning);}
         allowanceView.append(line);
       });
     }
@@ -174,7 +234,7 @@
     summary.setAttribute('aria-live','polite');
   }
   function switchKind(next) {
-    if(state.foreignCaregiver && next==='home')return;
+    if(next==='home' && !window.JiukangFees.getLimits(config,state).homeAllowed)return;
     kind=next;
     const replacement=next==='day'?dayTemplate.cloneNode(true):document.querySelector('#fee-'+next).content.firstElementChild.cloneNode(true);
     settings().replaceWith(replacement);render();
@@ -182,8 +242,12 @@
   root.addEventListener('click', e=>{
     const button=e.target.closest('button');if(!button || button.disabled)return;
     if(button.hasAttribute('data-open-fee-context')) {
-      if(clearHome.hidden)root.querySelector('.fee-context').open=true;
-      const target=(!clearHome.hidden?clearHome:null) || root.querySelector('.fee-context [aria-invalid="true"]') || root.querySelector('#fee-overnight-used');
+      contextDetails.open=true;
+      if (state.foreignTransitionKind) transitionDetails.open=true;
+      const invalid = contextDetails.querySelector('[aria-invalid="true"]');
+      const target = invalid || (!clearHome.hidden
+        ? (state.foreignTransitionKind && !transitionHome.disabled ? transitionHome : clearHome)
+        : root.querySelector('#fee-overnight-used'));
       target.focus();target.scrollIntoView({block:'center'});return;
     }
     if(button.dataset.identity)state.idn=button.dataset.identity;
@@ -195,7 +259,8 @@
       const change=Number(button.dataset.quantityChange);
       const maximum=code==='GA06' && change>0?window.JiukangFees.getOvernightLimit(config,state).remaining:9999;
       state.q[code]=clamped((state.q[code]||0)+change,maximum);
-      if(code.startsWith('GA') || code==='BD01' || code==='BD03')state.separateRespiteExtras=false;
+      if(code.startsWith('GA') || code==='BD01')state.separateRespiteExtras=false;
+      if(code.startsWith('GA') || code==='BD03')state.separateRespiteTransportDates=false;
     } else if(button.hasAttribute('data-clear-home')) {
       config.serviceItems.forEach(item=>delete state.q[item.code]);
       contextStatus.textContent='已取消居家照顧項目，保留日照與其他服務。';
@@ -209,14 +274,28 @@
   root.addEventListener('change', e=>{
     if(employmentInputs.includes(e.target)){
       const next=e.target.value==='yes';
-      if(next===state.foreignCaregiver)return;
+      if(next===state.foreignCaregiver && !state.foreignTransitionKind)return;
       const hadCustomBalance=state.careAvailable!=='';
       state.foreignCaregiver=next;state.careAvailable='';
-      contextStatus.textContent=hadCustomBalance?'聘僱情況已變更，照顧餘額已重設；如有核定餘額請重新填寫。':'';
+      state.foreignTransitionKind='';state.foreignTransitionDate='';state.foreignTransitionUsed='';state.transitionHomeConfirmed=false;
+      contextStatus.textContent=hadCustomBalance?'聘僱情況已變更，照顧餘額已重設，請重新填寫核定餘額。':'';
       if(state.foreignCaregiver && kind==='home'){switchKind('day');return;}
-    } else if(e.target===overlapInput)state.separateRespiteExtras=overlapInput.checked;
+    } else if(e.target===transitionKind || e.target===transitionDate){
+      const hadCustomBalance=state.careAvailable!=='';
+      state.foreignTransitionKind=transitionKind.value;
+      state.foreignTransitionDate=transitionDate.value;
+      state.transitionHomeConfirmed=false;
+      state.careAvailable='';
+      contextStatus.textContent=hadCustomBalance?'異動條件已變更，照顧餘額已重設，請重新填寫核定餘額。':'';
+      if (!state.foreignTransitionKind) {
+        state.foreignTransitionDate='';
+        state.foreignTransitionUsed='';
+      }
+    } else if(e.target===transitionHome)state.transitionHomeConfirmed=transitionHome.checked;
+    else if(e.target===overlapInput)state.separateRespiteExtras=overlapInput.checked;
+    else if(e.target===transportInput)state.separateRespiteTransportDates=transportInput.checked;
     else if(e.target.matches('[data-fee-settings] select')){
-      state.lv=e.target.value;state.careAvailable='';state.respiteAvailable='';
+      state.lv=e.target.value;state.careAvailable='';state.respiteAvailable='';state.transitionHomeConfirmed=false;
       contextStatus.textContent='等級已變更，兩項額度已恢復預設值；若有個別核定餘額，請重新填寫。';
     } else return;
     render();
@@ -224,6 +303,9 @@
   root.addEventListener('input', e=>{
     if(e.target.id==='fee-overnight-used'){
       state.overnightUsed=e.target.validity.badInput?NaN:e.target.value;
+      render();
+    } else if(e.target===transitionUsed){
+      state.foreignTransitionUsed=transitionUsed.validity.badInput?NaN:transitionUsed.value;
       render();
     } else if(e.target===careInput || e.target===respiteInput){
       const key=e.target===careInput?'careAvailable':'respiteAvailable';

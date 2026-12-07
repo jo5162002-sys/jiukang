@@ -9,29 +9,78 @@
     var number = Number(value);
     return Number.isSafeInteger(number) && number >= 0 ? number : null;
   }
+  function getForeignTransition(fullAmount, state) {
+    var kind = state.foreignTransitionKind;
+    if (!kind) return null;
+
+    var invalid = {valid: false, total: null, available: null, employedDays: null, nonEmployedDays: null, used: null};
+    var date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(state.foreignTransitionDate || '');
+    var used = allowance(state.foreignTransitionUsed, 0);
+    if ((kind !== 'start' && kind !== 'end') || !date || used === null) return invalid;
+
+    var year = Number(date[1]), month = Number(date[2]), day = Number(date[3]);
+    var leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    var daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (!year || !daysInMonth || day < 1 || day > daysInMonth) return invalid;
+
+    var employedDays = kind === 'start' ? daysInMonth - day + 1 : day - 1;
+    var nonEmployedDays = daysInMonth - employedDays;
+    // The effective day belongs to the status after the change.
+    var prorated = Math.ceil(fullAmount * (nonEmployedDays * 10 + employedDays * 3) / (daysInMonth * 10));
+    var total = Math.min(fullAmount, Math.max(prorated, used));
+    return {
+      valid: true,
+      total: total,
+      available: Math.max(0, total - used),
+      employedDays: employedDays,
+      nonEmployedDays: nonEmployedDays,
+      used: used
+    };
+  }
   function getLimits(config, state) {
     var level = String(state.lv);
-    var careDefault = Math.floor(config.monthlyLimits[level] * (state.foreignCaregiver ? 0.3 : 1));
+    var fullAmount = config.monthlyLimits[level];
+    var transition = getForeignTransition(fullAmount, state);
+    var careDefault = transition ? transition.available : Math.floor(fullAmount * (state.foreignCaregiver ? 0.3 : 1));
     var respiteDefault = config.respiteLimits[level];
+    var rlimit = allowance(state.respiteAvailable, respiteDefault);
+    var homeAllowed = transition
+      ? transition.valid && transition.nonEmployedDays > 0 && state.transitionHomeConfirmed === true
+      : !state.foreignCaregiver;
     return {
       careDefault: careDefault,
       respiteDefault: respiteDefault,
-      limit: allowance(state.careAvailable, careDefault),
-      rlimit: allowance(state.respiteAvailable, respiteDefault)
+      limit: transition && !transition.valid ? null : allowance(state.careAvailable, careDefault),
+      rlimit: rlimit,
+      transition: transition,
+      homeAllowed: homeAllowed,
+      invalidRespiteLimit: rlimit > respiteDefault
     };
   }
-  function selectionIssues(config, state) {
+  function selectionIssues(config, state, limits) {
+    limits = limits || getLimits(config, state);
     var q = state.q || {};
     var hasHome = config.serviceItems.some(function (item) { return quantity(q[item.code]) > 0; });
-    var hasRespite = config.otherItems.some(function (item) { return item.code.startsWith('GA') && quantity(q[item.code]) > 0; });
-    var hasRespiteExtras = hasRespite && (quantity(q.BD01) > 0 || quantity(q.BD03) > 0);
+    var hasIncludedRespite = config.otherItems.some(function (item) {
+      return /^GA0[3-6]$/.test(item.code) && quantity(q[item.code]) > 0;
+    });
+    var hasRespiteBath = hasIncludedRespite && quantity(q.BD01) > 0;
+    var hasRespiteTransport = hasIncludedRespite && quantity(q.BD03) > 0;
     var issues = [];
-    if (state.foreignCaregiver && hasHome) issues.push('foreign-home');
-    if (hasRespiteExtras && !state.separateRespiteExtras) issues.push('respite-extras');
+    if (limits.transition && !limits.transition.valid) issues.push('foreign-transition');
+    else if (!limits.homeAllowed && hasHome) issues.push('foreign-home');
+    if (hasRespiteBath && !state.separateRespiteExtras) issues.push('respite-extras');
+    if (hasRespiteTransport && !state.separateRespiteTransportDates) issues.push('respite-transport-date');
+    if (limits.invalidRespiteLimit) issues.push('respite-allowance-limit');
     var nights = getOvernightLimit(config, state);
     if (nights.used === null || nights.used > nights.maximum) issues.push('invalid-overnight-used');
     else if (quantity(q.GA06) > nights.remaining) issues.push('overnight-limit');
-    return {issues: issues, hasRespiteExtras: hasRespiteExtras};
+    return {
+      issues: issues,
+      hasRespiteBath: hasRespiteBath,
+      hasRespiteTransport: hasRespiteTransport,
+      hasRespiteExtras: hasRespiteBath || hasRespiteTransport
+    };
   }
   function getOvernightLimit(config, state) {
     var item = config.otherItems.find(function (item) { return item.code === 'GA06'; });
@@ -44,16 +93,34 @@
     var identity = state.idn, level = String(state.lv);
     var rate = config.copayRates[identity].rate;
     var limits = getLimits(config, state);
-    var validation = selectionIssues(config, state);
-    if (limits.limit === null || limits.rlimit === null) validation.issues.push('invalid-allowance');
+    var validation = selectionIssues(config, state, limits);
+    if ((limits.limit === null && (!limits.transition || limits.transition.valid)) || limits.rlimit === null) {
+      validation.issues.push('invalid-allowance');
+    }
     var careLeft = limits.limit, respiteLeft = limits.rlimit;
-    var r = {valid:validation.issues.length === 0,issues:validation.issues,hasRespiteExtras:validation.hasRespiteExtras,raw:0,self:0,gov:0,careRaw:0,respRaw:0,limit:limits.limit,rlimit:limits.rlimit,excess:0,rExcess:0,careSelf:0,respSelf:0,det:[],hasFix:false};
+    var r = {
+      valid: validation.issues.length === 0,
+      issues: validation.issues,
+      hasRespiteExtras: validation.hasRespiteExtras,
+      hasRespiteBath: validation.hasRespiteBath,
+      hasRespiteTransport: validation.hasRespiteTransport,
+      raw: 0, self: 0, gov: 0,
+      careRaw: 0, respRaw: 0,
+      limit: limits.limit, rlimit: limits.rlimit,
+      excess: 0, rExcess: 0, careSelf: 0, respSelf: 0,
+      det: [], hasFix: false
+    };
     function add(item, count, category, unit, respite) {
       var qty = quantity(count);
       if (!qty) return;
       var subtotal = item.price * qty;
       r.det.push({code:item.code,cat:category,name:item.name,qty:qty,unit:unit,sub:subtotal});
       if (!r.valid) return;
+      if (item.fixedCopay && subtotal > (respite ? respiteLeft : careLeft)) {
+        r.valid = false;
+        r.issues.push('shared-excess-pending');
+        return;
+      }
       r.raw += subtotal;
       if (respite) r.respRaw += subtotal; else r.careRaw += subtotal;
       for (var n = 0; n < qty; n++) {
@@ -61,7 +128,7 @@
         var covered = Math.min(item.price, available);
         var excess = item.price - covered;
         var copay = item.fixedCopay
-          ? Math.floor(item.fixedCopay[identity] * covered / item.price)
+          ? item.fixedCopay[identity]
           : Math.floor(covered * rate + 1e-9);
         if (item.fixedCopay) r.hasFix = true;
         r.self += copay + excess;
