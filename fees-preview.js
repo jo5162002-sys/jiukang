@@ -230,8 +230,8 @@
       'home-toileting-period':'請確認 BA24 是獨立服務，或移除已包含於 BA01、BA07 的協助排泄次數。',
       'invalid-allowance':'可用額度請填入 0 或以上的整數，留空則使用預設額度。',
       'respite-allowance-limit':`第 ${state.lv} 級喘息年度餘額上限為 $${fmt(limits.respiteDefault)}。請填寫本年度實際核定餘額。`,
-      'shared-excess-pending':'共用服務超額算法待確認。家務協助（共用）或代購（共用）遇到額度不足時，暫不顯示自付及補助合計，請依核定照顧計畫與收費確認。',
-      'respite-excess-pending':'喘息最後一組額度不足，扣額、自付與補助待確認，暫不顯示合計。',
+      'shared-excess-pending':'家務協助（共用）或代購（共用）遇到額度不足時，暫不顯示自付及補助合計，請依核定照顧計畫與收費確認。',
+      'respite-excess-pending':'喘息最後一組額度不足，暫不顯示自付與補助合計。',
       'invalid-overnight-used':'本月已住宿日數請填 0 至 15 的整數，再查看金額。',
       'overnight-limit':'已住宿與本次預計住宿合計不得超過每月 15 日，請減少夜間住宿次數後再試算。'
     };
