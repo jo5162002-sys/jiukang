@@ -66,17 +66,30 @@
     });
     var hasRespiteBath = hasIncludedRespite && quantity(q.BD01) > 0;
     var hasRespiteTransport = hasIncludedRespite && quantity(q.BD03) > 0;
+    var hasDayRespiteOverlap = quantity(state.days, 31) > 0 &&
+      [q.GA03, q.GA04, q.GA06].some(function (count) { return quantity(count) > 0; });
+    var hasHomeToiletingOverlap = quantity(q.BA24) > 0 && (quantity(q.BA01) > 0 || quantity(q.BA07) > 0);
     var issues = [];
     if (limits.transition && !limits.transition.valid) issues.push('foreign-transition');
     else if (!limits.homeAllowed && hasHome) issues.push('foreign-home');
     if (hasRespiteBath && !state.separateRespiteExtras) issues.push('respite-extras');
     if (hasRespiteTransport && !state.separateRespiteTransportDates) issues.push('respite-transport-date');
+    if (hasDayRespiteOverlap && state.separateDayRespitePeriods !== true) issues.push('day-respite-period');
+    if (hasHomeToiletingOverlap && state.separateHomeToiletingPeriods !== true) issues.push('home-toileting-period');
     if (limits.invalidRespiteLimit) issues.push('respite-allowance-limit');
+    else if (limits.rlimit !== null) {
+      var respiteSubtotal = config.otherItems.reduce(function (subtotal, item) {
+        return item.code.startsWith('GA') ? subtotal + item.price * quantity(q[item.code]) : subtotal;
+      }, 0);
+      if (respiteSubtotal > limits.rlimit) issues.push('respite-excess-pending');
+    }
     var nights = getOvernightLimit(config, state);
     if (nights.used === null || nights.used > nights.maximum) issues.push('invalid-overnight-used');
     else if (quantity(q.GA06) > nights.remaining) issues.push('overnight-limit');
     return {
       issues: issues,
+      hasDayRespiteOverlap: hasDayRespiteOverlap,
+      hasHomeToiletingOverlap: hasHomeToiletingOverlap,
       hasRespiteBath: hasRespiteBath,
       hasRespiteTransport: hasRespiteTransport,
       hasRespiteExtras: hasRespiteBath || hasRespiteTransport
@@ -101,6 +114,8 @@
     var r = {
       valid: validation.issues.length === 0,
       issues: validation.issues,
+      hasDayRespiteOverlap: validation.hasDayRespiteOverlap,
+      hasHomeToiletingOverlap: validation.hasHomeToiletingOverlap,
       hasRespiteExtras: validation.hasRespiteExtras,
       hasRespiteBath: validation.hasRespiteBath,
       hasRespiteTransport: validation.hasRespiteTransport,

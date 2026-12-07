@@ -111,5 +111,6 @@
         fields.forEach((field, i) => { field.disabled = disabled[i]; });
       }
     });
+    button.disabled = false;
   });
 })();

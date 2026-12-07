@@ -10,7 +10,8 @@
   const initialState = () => ({
     idn:'general',lv:'2',tm:'full',days:0,q:{},foreignCaregiver:false,
     foreignTransitionKind:'',foreignTransitionDate:'',foreignTransitionUsed:'',transitionHomeConfirmed:false,
-    careAvailable:'',respiteAvailable:'',separateRespiteExtras:false,separateRespiteTransportDates:false,overnightUsed:0
+    careAvailable:'',respiteAvailable:'',separateRespiteExtras:false,separateRespiteTransportDates:false,
+    separateDayRespitePeriods:false,separateHomeToiletingPeriods:false,overnightUsed:0
   });
   let state = initialState();
   let kind = 'day';
@@ -57,11 +58,23 @@
     <div data-respite-bath>
       <p id="fee-separate-help">喘息服務已含協助沐浴。若另有經核定的獨立沐浴服務，可併入試算。</p>
       <label class="fee-check"><input id="fee-separate-services" type="checkbox" aria-describedby="fee-separate-help"><span>我確認所選社區沐浴並非喘息同次的服務。</span></label>
+    </div>
+    <div data-day-respite-periods>
+      <p id="fee-day-respite-periods-help">同一位長輩的日間照顧與喘息服務若在同一時段，不可併計。請先移除重疊的服務。</p>
+      <label class="fee-check"><input id="fee-separate-day-respite-periods" type="checkbox" aria-describedby="fee-day-respite-periods-help"><span>我確認所選日照與喘息的服務時段沒有重疊。</span></label>
+    </div>
+    <div data-home-toileting-periods>
+      <p id="fee-home-toileting-periods-help">若協助排泄（BA24）是在基本身體清潔（BA01）或協助沐浴及洗頭（BA07）過程中提供，請移除該次 BA24。</p>
+      <label class="fee-check"><input id="fee-separate-home-toileting-periods" type="checkbox" aria-describedby="fee-home-toileting-periods-help"><span>我確認所選 BA24 是另外安排的獨立服務。</span></label>
     </div>`;
   const overlapInput = overlap.querySelector('#fee-separate-services');
   const transportInput = overlap.querySelector('#fee-separate-transport-dates');
   const bathConfirmation = overlap.querySelector('[data-respite-bath]');
   const transportConfirmation = overlap.querySelector('[data-respite-transport]');
+  const dayRespiteConfirmation = overlap.querySelector('[data-day-respite-periods]');
+  const homeToiletingConfirmation = overlap.querySelector('[data-home-toileting-periods]');
+  const dayRespiteInput = overlap.querySelector('#fee-separate-day-respite-periods');
+  const homeToiletingInput = overlap.querySelector('#fee-separate-home-toileting-periods');
   const allowanceView = document.createElement('div');
   allowanceView.className = 'fee-allowances';
   allowanceView.setAttribute('data-fee-allowances','');
@@ -77,6 +90,11 @@
   empty.parentElement.append(allowanceDetails);
 
   function settings(){return root.querySelector('[data-fee-settings]');}
+  function setDayCount(value) {
+    const days = clamped(value,31);
+    if (days !== state.days) state.separateDayRespitePeriods = false;
+    state.days = days;
+  }
   function renderTransition(transition) {
     transitionKind.value = state.foreignTransitionKind;
     transitionFields.hidden = !transition;
@@ -192,11 +210,15 @@
       warning.textContent=`超額差額估算 $${fmt(result.excess+result.rExcess)}，已計入預估自付額。實際超額收費依主管機關核定的項目及金額。`;
       empty.append(document.createTextNode('\n'),warning);
     }
-    overlap.hidden=!result.hasRespiteExtras;
+    overlap.hidden=!(result.hasRespiteExtras || result.hasDayRespiteOverlap || result.hasHomeToiletingOverlap);
     bathConfirmation.hidden=!result.hasRespiteBath;
     transportConfirmation.hidden=!result.hasRespiteTransport;
+    dayRespiteConfirmation.hidden=!result.hasDayRespiteOverlap;
+    homeToiletingConfirmation.hidden=!result.hasHomeToiletingOverlap;
     overlapInput.checked=state.separateRespiteExtras;
     transportInput.checked=state.separateRespiteTransportDates;
+    dayRespiteInput.checked=state.separateDayRespitePeriods;
+    homeToiletingInput.checked=state.separateHomeToiletingPeriods;
     const messages={
       'foreign-home':transition
         ? '本次居家服務須全數安排在未聘期間且經照管中心核定。請確認期間，或取消不適用的項目。'
@@ -204,9 +226,12 @@
       'foreign-transition':'請先完成外籍看護異動日期及異動前已扣額度。',
       'respite-extras':'請確認社區沐浴屬獨立服務，或移除該項目。',
       'respite-transport-date':'請確認 BD03 接送與喘息在不同日期，或移除重複的接送趟次。確認前暫不顯示補助金額。',
+      'day-respite-period':'請確認日照與喘息的服務時段沒有重疊，或移除重疊的項目。',
+      'home-toileting-period':'請確認 BA24 是獨立服務，或移除已包含於 BA01、BA07 的協助排泄次數。',
       'invalid-allowance':'可用額度請填入 0 或以上的整數，留空則使用預設額度。',
       'respite-allowance-limit':`第 ${state.lv} 級喘息年度餘額上限為 $${fmt(limits.respiteDefault)}。請填寫本年度實際核定餘額。`,
       'shared-excess-pending':'共用服務超額算法待確認。家務協助（共用）或代購（共用）遇到額度不足時，暫不顯示自付及補助合計，請依核定照顧計畫與收費確認。',
+      'respite-excess-pending':'喘息最後一組額度不足，扣額、自付與補助待確認，暫不顯示合計。',
       'invalid-overnight-used':'本月已住宿日數請填 0 至 15 的整數，再查看金額。',
       'overnight-limit':'已住宿與本次預計住宿合計不得超過每月 15 日，請減少夜間住宿次數後再試算。'
     };
@@ -252,17 +277,27 @@
     }
     if(button.dataset.identity)state.idn=button.dataset.identity;
     else if(button.dataset.serviceKind){switchKind(button.dataset.serviceKind);return;}
-    else if(button.dataset.period)state.tm=button.dataset.period;
-    else if(button.dataset.dayChange)state.days=clamped(state.days+Number(button.dataset.dayChange),31);
+    else if(button.dataset.period){
+      if (button.dataset.period !== state.tm) state.separateDayRespitePeriods = false;
+      state.tm=button.dataset.period;
+    }
+    else if(button.dataset.dayChange)setDayCount(state.days+Number(button.dataset.dayChange));
     else if(button.dataset.quantityChange){
       const code=button.closest('[data-fee-code]').dataset.feeCode;
       const change=Number(button.dataset.quantityChange);
       const maximum=code==='GA06' && change>0?window.JiukangFees.getOvernightLimit(config,state).remaining:9999;
       state.q[code]=clamped((state.q[code]||0)+change,maximum);
-      if(code.startsWith('GA') || code==='BD01')state.separateRespiteExtras=false;
-      if(code.startsWith('GA') || code==='BD03')state.separateRespiteTransportDates=false;
+      if(code.startsWith('GA')){
+        state.separateRespiteExtras=false;
+        state.separateRespiteTransportDates=false;
+        state.separateDayRespitePeriods=false;
+      }
+      if(code==='BD01')state.separateRespiteExtras=false;
+      if(code==='BD03')state.separateRespiteTransportDates=false;
+      if(code==='BA01' || code==='BA07' || code==='BA24')state.separateHomeToiletingPeriods=false;
     } else if(button.hasAttribute('data-clear-home')) {
       config.serviceItems.forEach(item=>delete state.q[item.code]);
+      state.separateHomeToiletingPeriods=false;
       contextStatus.textContent='已取消居家照顧項目，保留日照與其他服務。';
     } else if(button.classList.contains('reset-btn')) {
       state=initialState();contextStatus.textContent='已清除全部試算內容與條件。';
@@ -282,11 +317,16 @@
       if(state.foreignCaregiver && kind==='home'){switchKind('day');return;}
     } else if(e.target===transitionKind || e.target===transitionDate){
       const hadCustomBalance=state.careAvailable!=='';
+      const previousMonth = state.foreignTransitionDate.slice(0,7);
+      const changedMonth = previousMonth && previousMonth !== transitionDate.value.slice(0,7);
       state.foreignTransitionKind=transitionKind.value;
       state.foreignTransitionDate=transitionDate.value;
       state.transitionHomeConfirmed=false;
       state.careAvailable='';
-      contextStatus.textContent=hadCustomBalance?'異動條件已變更，照顧餘額已重設，請重新填寫核定餘額。':'';
+      if (changedMonth) state.foreignTransitionUsed='';
+      contextStatus.textContent=changedMonth
+        ? '已清除前一個月的已扣額度，請填寫新月份的已扣額度。有手填的核定餘額時，也請重新填寫。'
+        : hadCustomBalance?'異動條件已變更，照顧餘額已重設，請重新填寫核定餘額。':'';
       if (!state.foreignTransitionKind) {
         state.foreignTransitionDate='';
         state.foreignTransitionUsed='';
@@ -294,6 +334,8 @@
     } else if(e.target===transitionHome)state.transitionHomeConfirmed=transitionHome.checked;
     else if(e.target===overlapInput)state.separateRespiteExtras=overlapInput.checked;
     else if(e.target===transportInput)state.separateRespiteTransportDates=transportInput.checked;
+    else if(e.target===dayRespiteInput)state.separateDayRespitePeriods=dayRespiteInput.checked;
+    else if(e.target===homeToiletingInput)state.separateHomeToiletingPeriods=homeToiletingInput.checked;
     else if(e.target.matches('[data-fee-settings] select')){
       state.lv=e.target.value;state.careAvailable='';state.respiteAvailable='';state.transitionHomeConfirmed=false;
       contextStatus.textContent='等級已變更，兩項額度已恢復預設值；若有個別核定餘額，請重新填寫。';
@@ -312,7 +354,7 @@
       state[key]=e.target.validity.badInput?NaN:e.target.value;
       render();
     } else if(e.target.matches('[data-fee-settings="day"] input[type="number"], [data-fee-settings="day"] input[type="range"]')){
-      state.days=clamped(e.target.value,31);render();
+      setDayCount(e.target.value);render();
     }
   });
   render();
